@@ -1,0 +1,40 @@
+name: Deploy to GitHub Pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      # SHA-256 git object format: actions/checkout cannot fetch this
+      # repository yet. Download the static site files over HTTPS.
+      - name: Download static site files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p _site/tb6
+          base="https://raw.githubusercontent.com/${{ github.repository }}/main"
+          curl -fsSL --retry 5 -H "Authorization: Bearer $GH_TOKEN" "$base/index.html" -o _site/index.html
+          gh api "repos/${{ github.repository }}/contents/tb6?per_page=1000" --jq '.[].name' > /tmp/files.txt || true
+          while read -r f; do
+            [ -n "$f" ] || continue
+            curl -fsSL --retry 5 -H "Authorization: Bearer $GH_TOKEN" "$base/tb6/$f" -o "_site/tb6/$f"
+          done < /tmp/files.txt
+          du -sh _site; ls _site/tb6 | wc -l
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4
