@@ -1,0 +1,1 @@
+# 3x3-shogi-data-06
