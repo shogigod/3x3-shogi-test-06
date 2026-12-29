@@ -2,6 +2,8 @@ name: Deploy to GitHub Pages
 on:
   push:
     branches: [main]
+  # Release tablebase assets are bundled at deploy time; asset-only
+  # changes need a manual dispatch.
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,21 +20,21 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       # SHA-256 git object format: actions/checkout cannot fetch this
-      # repository yet. Download the static site files over HTTPS.
+      # repository yet. Tablebases live in this repo's GitHub Release
+      # (tb-6piece), not in git; the site bundles them same-origin
+      # because release asset URLs have no CORS headers.
       - name: Download static site files
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p _site/tb6
-          base="https://raw.githubusercontent.com/${{ github.repository }}/main"
-          curl -fsSL --retry 5 -H "Authorization: Bearer $GH_TOKEN" "$base/index.html" -o _site/index.html
-          gh api "repos/${{ github.repository }}/contents/tb6?per_page=1000" --jq '.[].name' > /tmp/files.txt || true
-          while read -r f; do
-            [ -n "$f" ] || continue
-            curl -fsSL --retry 5 -H "Authorization: Bearer $GH_TOKEN" "$base/tb6/$f" -o "_site/tb6/$f"
-          done < /tmp/files.txt
-          du -sh _site; ls _site/tb6 | wc -l
+          curl -fsSL --retry 5 -H "Authorization: Bearer $GH_TOKEN" "https://raw.githubusercontent.com/${{ github.repository }}/main/index.html" -o _site/index.html
+          gh release download tb-6piece --repo "${{ github.repository }}" --dir _site/tb6 --pattern '*.tb.zst' || true
+          ls _site/tb6 | wc -l
+          du -sh _site
       - uses: actions/configure-pages@v5
+        with:
+          enablement: true
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
